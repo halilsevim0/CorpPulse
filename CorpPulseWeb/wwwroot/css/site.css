@@ -1,0 +1,69 @@
+html {
+  font-size: 14px;
+}
+
+@media (min-width: 768px) {
+  html {
+    font-size: 16px;
+  }
+}
+
+.btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
+  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
+}
+
+html {
+  position: relative;
+  min-height: 100%;
+}
+
+body {
+  margin-bottom: 60px;
+}
+
+/* ---- CorpPulse dashboard tokens (light only; the app ships no dark theme) ---- */
+:root {
+  --cp-page: #f9f9f7;
+  --cp-surface: #fcfcfb;
+  --cp-border: #e4e3df;
+  --cp-grid: #ecebe7;
+  --cp-text-primary: #0b0b0b;
+  --cp-text-secondary: #52514e;
+  --cp-series-1: #2a78d6;   /* Enterprise / single series */
+  --cp-series-2: #eb6834;   /* SME */
+  --cp-good: #0ca30c;
+  --cp-warning: #fab219;
+  --cp-critical: #d03b3b;
+}
+
+body { background: var(--cp-page); color: var(--cp-text-primary); }
+
+.cp-kpi, .cp-panel {
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+}
+.cp-kpi-label { font-size: .8rem; color: var(--cp-text-secondary); text-transform: uppercase; letter-spacing: .04em; }
+.cp-kpi-value { font-size: 1.75rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.cp-kpi-unit { font-size: 1rem; font-weight: 400; color: var(--cp-text-secondary); }
+.cp-kpi-sub { font-size: .8rem; color: var(--cp-text-secondary); }
+
+.cp-panel-title { font-size: 1rem; font-weight: 600; margin-bottom: .25rem; }
+.cp-panel-sub { font-size: .8rem; color: var(--cp-text-secondary); margin-bottom: .75rem; }
+.cp-count { font-size: .8rem; font-weight: 400; color: var(--cp-text-secondary); margin-left: .5rem; }
+.cp-chart { position: relative; height: 340px; }
+
+.cp-table { font-size: .875rem; margin-bottom: 0; }
+.cp-table td, .cp-table th { font-variant-numeric: tabular-nums; vertical-align: middle; }
+.cp-table thead th { position: sticky; top: 0; background: var(--cp-surface); color: var(--cp-text-secondary); font-weight: 500; }
+.cp-muted { font-size: .75rem; color: var(--cp-text-secondary); }
+.cp-scroll { max-height: 420px; overflow-y: auto; }
+
+/* Status badge: colored marker + text label, ink stays in text color */
+.cp-status { display: inline-flex; align-items: center; gap: .4rem; font-size: .75rem; font-weight: 500; white-space: nowrap; }
+.cp-status::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor; }
+.cp-status { color: var(--cp-text-primary); }
+.cp-good::before { background: var(--cp-good); }
+.cp-warning::before { background: var(--cp-warning); }
+.cp-critical::before { background: var(--cp-critical); }

@@ -1,0 +1,247 @@
+@using System.Globalization
+@model DashboardViewModel
+@{
+    ViewData["Title"] = "Finansal Sağlık Paneli";
+    var tr = CultureInfo.GetCultureInfo("tr-TR");
+    string Money(decimal v) => v.ToString("N0", tr) + " ₺";
+    // Turkish convention: sign before the percent symbol -> "-%12,5"
+    string Pct(decimal? v) => !v.HasValue ? "–" : (v < 0 ? "-%" : "%") + Math.Abs(v.Value).ToString("N1", tr);
+
+    // Status -> CSS class. The label text is always shown, so meaning never relies on color alone.
+    string StatusClass(string s) => s switch
+    {
+        "KRITIK ZARAR" or "YUKSEK KAYIP RISKI" => "cp-status cp-critical",
+        "DUSUK MARJ RISKI" or "UYARI - TAKIP ET" => "cp-status cp-warning",
+        _ => "cp-status cp-good"
+    };
+
+    // Chart 1 data: one row per product (worst margin first), one series per segment.
+    var products = Model.Profitability.Select(p => p.ProductName).Distinct().ToList();
+    decimal? MarginOf(string product, string segment) =>
+        Model.Profitability.FirstOrDefault(p => p.ProductName == product && p.Segment == segment)?.ProfitMarginPercent;
+    var enterpriseMargins = products.Select(p => MarginOf(p, "Enterprise"));
+    var smeMargins = products.Select(p => MarginOf(p, "SME"));
+
+    // Chart 2 data: top 10 overdue exposures (already sorted by the controller).
+    var topOverdue = Model.OverdueReceivables.Take(10).ToList();
+}
+
+<div class="d-flex justify-content-between align-items-baseline mb-3">
+    <h1 class="h3 mb-0">NovaTech Bilişim A.Ş. — Finansal Sağlık Paneli</h1>
+    <span class="text-muted small">Referans tarihi: 01.12.2026 · Son 12 ay</span>
+</div>
+
+@* ---------------- KPI cards ---------------- *@
+<div class="row g-3 mb-4">
+    <div class="col-12 col-md-6 col-xl-3">
+        <div class="cp-kpi">
+            <div class="cp-kpi-label">Toplam net ciro</div>
+            <div class="cp-kpi-value">@Money(Model.TotalNetRevenue)</div>
+            <div class="cp-kpi-sub">İndirim sonrası, tahakkuk bazlı</div>
+        </div>
+    </div>
+    <div class="col-12 col-md-6 col-xl-3">
+        <div class="cp-kpi">
+            <div class="cp-kpi-label">Genel net kâr marjı</div>
+            <div class="cp-kpi-value">@Pct(Model.OverallMarginPercent)</div>
+            <div class="cp-kpi-sub">Kritik ürünlerden zarar: @Money(Model.LossFromCriticalProducts)</div>
+        </div>
+    </div>
+    <div class="col-12 col-md-6 col-xl-3">
+        <div class="cp-kpi">
+            <div class="cp-kpi-label">Toplam gecikmiş alacak</div>
+            <div class="cp-kpi-value">@Money(Model.TotalOverdueAmount)</div>
+            <div class="cp-kpi-sub">Cironun @Pct(Model.OverdueShareOfRevenuePercent)'i · @Model.OverdueReceivables.Count müşteri</div>
+        </div>
+    </div>
+    <div class="col-12 col-md-6 col-xl-3">
+        <div class="cp-kpi">
+            <div class="cp-kpi-label">Kayıp riskindeki müşteri</div>
+            <div class="cp-kpi-value">@Model.AtRiskCustomerCount <span class="cp-kpi-unit">/ @Model.ChurnRisks.Count</span></div>
+            <div class="cp-kpi-sub">Bu müşterilerin yıllık cirosu: @Money(Model.AtRiskRevenue)</div>
+        </div>
+    </div>
+</div>
+
+@* ---------------- AI executive summary ---------------- *@
+<div class="cp-panel mb-4">
+    <h2 class="cp-panel-title">Yönetici özeti (AI)</h2>
+    @if (string.IsNullOrWhiteSpace(Model.AiExecutiveSummary))
+    {
+        <p class="text-muted mb-0">AI özeti yapılandırılmadı. Bir LLM API anahtarı tanımlandığında burada 3–4 cümlelik CFO özeti görünecek.</p>
+    }
+    else
+    {
+        <p class="mb-0">@Model.AiExecutiveSummary</p>
+    }
+</div>
+
+@* ---------------- Charts ---------------- *@
+<div class="row g-3 mb-4">
+    <div class="col-12 col-xl-6">
+        <div class="cp-panel h-100">
+            <h2 class="cp-panel-title">Ürün × segment net kâr marjı (%)</h2>
+            <p class="cp-panel-sub">0'ın solundaki çubuklar zarar eden satışlardır. Eşik çizgisi: %10 (düşük marj sınırı).</p>
+            <div class="cp-chart"><canvas id="marginChart" aria-label="Ürün ve segment bazında net kâr marjı" role="img"></canvas></div>
+        </div>
+    </div>
+    <div class="col-12 col-xl-6">
+        <div class="cp-panel h-100">
+            <h2 class="cp-panel-title">En yüksek gecikmiş alacak — ilk 10 müşteri</h2>
+            <p class="cp-panel-sub">Vadesi geçmiş, ödenmemiş faturaların toplam tutarı (₺).</p>
+            <div class="cp-chart"><canvas id="overdueChart" aria-label="En yüksek gecikmiş alacağı olan 10 müşteri" role="img"></canvas></div>
+        </div>
+    </div>
+</div>
+
+@* ---------------- Tables ---------------- *@
+<div class="cp-panel mb-4">
+    <h2 class="cp-panel-title">Kârlılık analizi <span class="cp-count">@Model.Profitability.Count satır · marja göre artan</span></h2>
+    <div class="table-responsive">
+        <table class="table table-sm cp-table">
+            <thead><tr><th>Ürün</th><th>Segment</th><th class="text-end">Satılan adet</th><th class="text-end">Net ciro</th><th class="text-end">Net kâr</th><th class="text-end">Marj</th><th>Durum</th></tr></thead>
+            <tbody>
+            @foreach (var p in Model.Profitability)
+            {
+                <tr>
+                    <td>@p.ProductName</td><td>@p.Segment</td>
+                    <td class="text-end">@p.TotalUnitsSold.ToString("N0", tr)</td>
+                    <td class="text-end">@Money(p.NetRevenue)</td>
+                    <td class="text-end">@Money(p.NetProfit)</td>
+                    <td class="text-end">@Pct(p.ProfitMarginPercent)</td>
+                    <td><span class="@StatusClass(p.FinancialStatus)">@p.FinancialStatus</span></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-12 col-xl-6">
+        <div class="cp-panel h-100">
+            <h2 class="cp-panel-title">Gecikmiş alacaklar <span class="cp-count">@Model.OverdueReceivables.Count müşteri · tutara göre azalan</span></h2>
+            <div class="table-responsive cp-scroll">
+                <table class="table table-sm cp-table">
+                    <thead><tr><th>Müşteri</th><th>Segment</th><th class="text-end">Fatura</th><th class="text-end">Tutar</th><th class="text-end">En uzun gecikme</th></tr></thead>
+                    <tbody>
+                    @foreach (var o in Model.OverdueReceivables)
+                    {
+                        <tr>
+                            <td>@o.CompanyName<div class="cp-muted">@o.Industry</div></td>
+                            <td>@o.Segment</td>
+                            <td class="text-end">@o.OverdueInvoiceCount</td>
+                            <td class="text-end">@Money(o.TotalOverdueAmount)</td>
+                            <td class="text-end">@o.MaxDaysOverdue gün</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-xl-6">
+        <div class="cp-panel h-100">
+            <h2 class="cp-panel-title">Müşteri kayıp riski <span class="cp-count">@Model.ChurnRisks.Count müşteri · sessizlik süresine göre azalan</span></h2>
+            <div class="table-responsive cp-scroll">
+                <table class="table table-sm cp-table">
+                    <thead><tr><th>Müşteri</th><th>Son sipariş</th><th class="text-end">Gün</th><th class="text-end">Sipariş</th><th class="text-end">Ciro</th><th>Durum</th></tr></thead>
+                    <tbody>
+                    @foreach (var c in Model.ChurnRisks)
+                    {
+                        <tr>
+                            <td>@c.CompanyName<div class="cp-muted">@c.Segment</div></td>
+                            <td>@(c.LastOrderDate?.ToString("dd.MM.yyyy", tr) ?? "Hiç yok")</td>
+                            <td class="text-end">@(c.DaysSinceLastOrder?.ToString() ?? "–")</td>
+                            <td class="text-end">@c.TotalOrders</td>
+                            <td class="text-end">@Money(c.TotalRevenueGenerated)</td>
+                            <td><span class="@StatusClass(c.CustomerHealth)">@c.CustomerHealth</span></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+    <script>
+        (function () {
+            if (typeof Chart === "undefined") return;   // CDN unreachable: tables still carry all the data
+
+            const css = getComputedStyle(document.documentElement);
+            const ink = css.getPropertyValue("--cp-text-secondary").trim();
+            const grid = css.getPropertyValue("--cp-grid").trim();
+            const surface = css.getPropertyValue("--cp-surface").trim();
+            Chart.defaults.color = ink;
+            Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+
+            const trNumber = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 });
+            const trMoney = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 });
+            const trPct = v => (v < 0 ? "-%" : "%") + trNumber.format(Math.abs(v));
+            const barStyle = { borderRadius: 4, borderSkipped: false, borderColor: surface, borderWidth: 1,
+                               barPercentage: 0.8, categoryPercentage: 0.7 };
+
+            // --- Chart 1: margin by product x segment (grouped horizontal bars)
+            const threshold = {      // draws the 10% "low margin" reference line
+                id: "threshold",
+                afterDatasetsDraw(chart) {
+                    const x = chart.scales.x.getPixelForValue(10), { top, bottom } = chart.chartArea, ctx = chart.ctx;
+                    ctx.save(); ctx.strokeStyle = ink; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+                    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke(); ctx.restore();
+                }
+            };
+            new Chart(document.getElementById("marginChart"), {
+                type: "bar",
+                data: {
+                    labels: @Json.Serialize(products),
+                    datasets: [
+                        { label: "Enterprise", data: @Json.Serialize(enterpriseMargins), backgroundColor: css.getPropertyValue("--cp-series-1").trim(), ...barStyle },
+                        { label: "SME",        data: @Json.Serialize(smeMargins),        backgroundColor: css.getPropertyValue("--cp-series-2").trim(), ...barStyle }
+                    ]
+                },
+                options: {
+                    indexAxis: "y", maintainAspectRatio: false,
+                    interaction: { mode: "index", axis: "y", intersect: false },
+                    plugins: {
+                        legend: { position: "top", align: "start", labels: { boxWidth: 12, boxHeight: 12 } },
+                        tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${trPct(c.parsed.x)}` } }
+                    },
+                    scales: {
+                        x: { grid: { color: ctx => ctx.tick.value === 0 ? ink : grid }, ticks: { callback: v => trPct(v) } },
+                        y: { grid: { display: false } }
+                    }
+                },
+                plugins: [threshold]
+            });
+
+            // --- Chart 2: top 10 overdue customers (single series)
+            new Chart(document.getElementById("overdueChart"), {
+                type: "bar",
+                data: {
+                    labels: @Json.Serialize(topOverdue.Select(o => o.CompanyName)),
+                    datasets: [{ label: "Gecikmiş tutar", data: @Json.Serialize(topOverdue.Select(o => o.TotalOverdueAmount)),
+                                 backgroundColor: css.getPropertyValue("--cp-series-1").trim(), ...barStyle, categoryPercentage: 0.8 }]
+                },
+                options: {
+                    indexAxis: "y", maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { callbacks: {
+                            label: c => ` ${trMoney.format(c.parsed.x)} ₺`,
+                            afterLabel: c => {
+                                const r = @Json.Serialize(topOverdue.Select(o => new { o.OverdueInvoiceCount, o.MaxDaysOverdue }));
+                                return ` ${r[c.dataIndex].overdueInvoiceCount} fatura · en uzun ${r[c.dataIndex].maxDaysOverdue} gün`;
+                            } } }
+                    },
+                    scales: {
+                        x: { grid: { color: grid }, ticks: { callback: v => trMoney.format(v / 1000) + "K" } },
+                        y: { grid: { display: false } }
+                    }
+                }
+            });
+        })();
+    </script>
+}

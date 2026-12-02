@@ -1,0 +1,231 @@
+# CorpPulse — Corporate Financial Health & Risk Analysis
+
+CorpPulse is a financial analytics system for a fictional B2B IT company, **NovaTech Bilişim A.Ş.** It turns twelve months of invoice, customer and product data into three risk signals (margin erosion, collection risk and customer churn) and presents them on a management dashboard with an AI-generated CFO summary.
+
+> **Stack:** MS SQL Server · T-SQL views · ASP.NET Core MVC (.NET 8) · EF Core 8 · Chart.js · Python (test data) · Claude API (executive summary)
+
+---
+
+## 1. Business Problem
+
+NovaTech's management sees revenue climbing every quarter, yet the bank balance doesn't follow. The question this project answers:
+
+> **"Revenue is growing — so why is net profit margin eroding, and why is cash flow blocked?"**
+
+Answering it requires three questions that a revenue report can't answer:
+
+| Question | Risk | Who acts on it |
+|---|---|---|
+| Which products and segments are we selling at a loss after discounts? | Hidden loss / margin erosion | Sales & pricing |
+| How much invoiced revenue has not turned into cash, and who owes it? | Collection risk | Finance / credit control |
+| Which customers have gone quiet and are likely to leave? | Churn | Account management |
+
+---
+
+## 2. Architecture & Data Model
+
+```mermaid
+flowchart LR
+    PY["generate_data.py<br/>(synthetic data, fixed seed)"] -->|02_seed_data.sql| DB[(CorpPulseDB<br/>SQL Server)]
+    DB --> V1[vw_ProfitabilityAnalysis]
+    DB --> V2[vw_OverdueReceivables]
+    DB --> V3[vw_CustomerChurnRisk]
+    V1 & V2 & V3 -->|EF Core keyless entities| C[DashboardController]
+    C -->|aggregates only, no customer names| AI[ExecutiveSummaryService<br/>Claude API]
+    AI --> C
+    C --> UI[Dashboard<br/>KPI cards · Chart.js · tables]
+```
+
+**Design decisions**
+
+- **Business logic lives in SQL views.** Every rule (margin thresholds, the overdue pool, churn windows) is defined once in T-SQL. The web layer reads the views through EF Core `[Keyless]` entities mapped with `ToView(...)`, so EF never tries to create or migrate them. An analyst can run the same views in SSMS and get the same numbers the dashboard shows.
+- **Sorting happens in C#, not in the views.** SQL Server does not guarantee row order from a view (it rejects `ORDER BY` there without `TOP`), so each list is ordered by the controller.
+- **KPIs are derived from the same lists as the tables**, inside the view model, so a card can never disagree with the table below it.
+- **The AI layer is optional and isolated.** With no API key, or if the API fails, the dashboard still renders; the summary card just says it isn't configured.
+
+### Data model
+
+```mermaid
+erDiagram
+    Customers ||--o{ Invoices : "is billed"
+    Invoices  ||--|{ InvoiceDetails : "contains"
+    Products  ||--o{ InvoiceDetails : "sold as"
+
+    Customers {
+        int CustomerId PK
+        nvarchar CompanyName
+        varchar Segment "Enterprise | SME"
+        nvarchar Industry
+        date CreatedDate
+        bit IsActive
+    }
+    Products {
+        int ProductId PK
+        nvarchar ProductName
+        nvarchar Category
+        decimal UnitCost
+        decimal ListPrice
+    }
+    Invoices {
+        int InvoiceId PK
+        int CustomerId FK
+        date InvoiceDate
+        date DueDate
+        date PaidDate "NULL = unpaid"
+        varchar Status "Paid | Pending | Overdue"
+    }
+    InvoiceDetails {
+        int DetailId PK
+        int InvoiceId FK
+        int ProductId FK
+        int Quantity
+        decimal UnitPrice
+        decimal DiscountRate "0.15 = 15%"
+        decimal UnitCostAtSale "cost snapshot"
+    }
+```
+
+Notes on the model:
+
+- **`UnitCostAtSale` is a snapshot.** Profit is computed from the cost at the moment of sale, not from today's `Products.UnitCost`. Supplier costs rise during the year, and using the current cost would rewrite history.
+- **Constraints enforce the business rules in the data itself.** `CHECK` constraints cover the segment and status values and require `DueDate >= InvoiceDate`. Another one requires that `Status = 'Paid'` and a non-null `PaidDate` always occur together.
+
+---
+
+## 3. Key Business Rules & SQL
+
+The reference date is fixed at **2026-12-01** in every query, so results are reproducible.
+
+| # | Rule | Logic | View |
+|---|---|---|---|
+| 1 | **Margin erosion** | Net profit after discount `< 0` → `KRITIK ZARAR` (critical loss)<br/>Margin `< 10%` → `DUSUK MARJ RISKI` (low-margin risk)<br/>Otherwise → `SAGLIKLI` (healthy) | `vw_ProfitabilityAnalysis` |
+| 2 | **Collection risk** | Past-due, unpaid invoices (`Status = 'Overdue'`) form the overdue receivables pool | `vw_OverdueReceivables` |
+| 3 | **Churn** | No invoice in the last 90 days → `YUKSEK KAYIP RISKI` (high churn risk)<br/>60–90 days → `UYARI - TAKIP ET` (warning – follow up)<br/>Otherwise → `AKTIF` (active) | `vw_CustomerChurnRisk` |
+
+Line-level financials used throughout:
+
+```sql
+NetRevenue = Quantity * UnitPrice * (1 - DiscountRate)
+NetProfit  = NetRevenue - Quantity * UnitCostAtSale
+Margin %   = NetProfit * 100.0 / NULLIF(NetRevenue, 0)   -- NULLIF avoids divide-by-zero
+```
+
+### SQL techniques worth noting
+
+**Join fan-out and `COUNT(DISTINCT)`.** An invoice with three lines appears three times after joining `InvoiceDetails`. An earlier version of the overdue view used `COUNT(i.InvoiceId)` and was silently counting *lines*, not invoices. The fix:
+
+```sql
+COUNT(DISTINCT i.InvoiceId) AS OverdueInvoiceCount   -- not COUNT(i.InvoiceId)
+```
+
+Verified: the view now totals 133 overdue invoices, matching `SELECT COUNT(*) FROM Invoices WHERE Status = 'Overdue'`.
+
+**Aggregate in a CTE first, then roll up.** The churn view computes each invoice's total in one CTE, then aggregates per customer in a second. Joining details directly to customers would inflate `TotalOrders` by the line count.
+
+**`LEFT JOIN` for churn.** A customer with *zero* invoices is the highest churn risk. An `INNER JOIN` would silently drop them from the result; `LEFT JOIN` keeps them, with `LastOrderDate = NULL` mapped to `YUKSEK KAYIP RISKI`.
+
+Full scripts: [`database/03_views.sql`](database/03_views.sql). Ad-hoc analysis (monthly trend, discount bands, cash position, days-to-collect): [`database/04_analysis_queries.sql`](database/04_analysis_queries.sql).
+
+---
+
+## 4. Key Findings
+
+*Figures come from the synthetic dataset (50 customers, 6 products, 1,000 invoices, 2,012 invoice lines; Dec 2025 – Nov 2026).*
+
+**Revenue up, margin down.** Monthly net revenue grew from **₺1.02M** (Dec 2025) to **₺5.72M** (Nov 2026). Over the same period, net margin fell from **51.5% to 42.8%** and the average discount rose from **10.1% to 14.8%**. Full-year: **₺51.4M** revenue at a **46.2%** margin.
+
+**One product is destroying value.** *POS Terminal Hardware* is the only product flagged `KRITIK ZARAR`, and in both segments:
+
+| Segment | Net revenue | Net profit | Margin | Avg. discount | Loss-making lines |
+|---|---:|---:|---:|---:|---:|
+| Enterprise | ₺1.45M | −₺182K | −12.5% | 21.9% | 132 of 133 |
+| SME | ₺4.13M | −₺37K | −0.9% | 13.0% | 201 of 342 |
+
+The list margin is only 15%, so any discount above roughly 10–15% (as supplier costs rise) produces a loss. Its share of revenue also grew from **7.9%** (Dec–Feb) to **14.0%** (Sep–Nov), so the loss-maker is a larger part of each month's sales. Every other product line stays above a 43% margin.
+
+**Cash is stuck in receivables.** **₺7.11M (13.8% of revenue)** is overdue across 133 invoices and 47 customers. A further 11.4% is invoiced but not yet due. The risk is concentrated:
+- **SME customers hold 88%** of the overdue amount (₺6.26M).
+- The **top three debtors account for 27%** of it.
+- The oldest overdue invoice is **304 days** past due.
+
+**Churn is visible before it shows up in revenue.** **5 customers** have placed no order for 102–110 days (`YUKSEK KAYIP RISKI`), together worth **₺5.07M** of annual revenue. One more is in the 60–90 day warning window.
+
+**Recommended actions**
+1. Put a discount floor on POS hardware (or reprice it) and require approval for Enterprise discounts above 10%.
+2. Tighten SME credit terms and start collection calls with the top three debtors.
+3. Assign account managers to the five silent customers before they formally leave.
+
+---
+
+## 5. How to Run
+
+### Prerequisites
+- SQL Server (Express is fine) with `sqlcmd`
+- .NET 8 SDK or later, with the .NET 8 runtime
+- Python 3.10+ — only if you want to regenerate the test data
+
+### 1. Create and load the database
+
+Run from the repository root. Replace `.\SQLEXPRESS` with your server name (for example `localhost`).
+
+```powershell
+sqlcmd -S .\SQLEXPRESS -E -C -i database\01_create_tables.sql
+sqlcmd -S .\SQLEXPRESS -E -C -f 65001 -i database\02_seed_data.sql
+sqlcmd -S .\SQLEXPRESS -E -C -i database\03_views.sql
+```
+
+All three scripts are re-runnable. The seed script clears the tables and inserts explicit IDs with `IDENTITY_INSERT`, so it doesn't depend on empty tables.
+
+*(Optional)* Regenerate the data. It is deterministic (fixed seed), so you get the same numbers:
+
+```powershell
+python scripts\generate_data.py
+```
+
+### 2. Configure and run the web app
+
+If your SQL Server name differs, update `ConnectionStrings:DefaultConnection` in `CorpPulseWeb/appsettings.json`. Then run:
+
+```powershell
+dotnet run --project CorpPulseWeb
+```
+
+Open the URL printed in the console. The dashboard is the start page.
+
+### 3. (Optional) Enable the AI executive summary
+
+The summary is generated with the Claude API and is fully optional. The API key is **never** stored in `appsettings.json`. Use user-secrets:
+
+```powershell
+dotnet user-secrets set "Anthropic:ApiKey" "<your-key>" --project CorpPulseWeb
+```
+
+Or set the `ANTHROPIC_API_KEY` environment variable instead.
+
+How the summary is generated:
+- **Data sent:** only aggregated figures (product × segment margins, segment-level receivables, churn status counts). No customer names leave the system.
+- **Caching:** the summary is cached for 60 minutes and keyed by a hash of the input figures, so page refreshes don't trigger new API calls.
+- **Failure handling:** if the key is missing or the call fails, the card shows a "not configured" note and the rest of the dashboard works normally.
+
+---
+
+## Project Structure
+
+```
+CorpPulse/
+├── database/
+│   ├── 01_create_tables.sql      # schema, constraints, indexes
+│   ├── 02_seed_data.sql          # generated by scripts/generate_data.py
+│   ├── 03_views.sql              # the three analysis views (business rules)
+│   └── 04_analysis_queries.sql   # ad-hoc analysis behind the findings
+├── scripts/
+│   └── generate_data.py          # synthetic data with hidden scenarios
+└── CorpPulseWeb/                 # ASP.NET Core MVC (.NET 8)
+    ├── Controllers/DashboardController.cs
+    ├── Data/CorpPulseContext.cs
+    ├── Models/AnalysisModels.cs
+    ├── Services/ExecutiveSummaryService.cs
+    └── Views/Dashboard/Index.cshtml
+```
+
+> The dashboard UI and the status labels are in Turkish, the company's working language. English meanings are given in the business rules table above.
