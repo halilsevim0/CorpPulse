@@ -485,3 +485,6 @@ $RECYCLE.BIN/
 
 # Local editor/agent settings
 .claude/
+
+# Live Excel copies written by the web app (rebuilt from the database)
+reports/live/

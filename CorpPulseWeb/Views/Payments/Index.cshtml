@@ -1,0 +1,81 @@
+@using System.Globalization
+@{
+    ViewData["Title"] = "Tahsilat";
+    var tr = CultureInfo.GetCultureInfo("tr-TR");
+    var open = (List<Invoice>)ViewBag.Open;
+    var recent = (List<Invoice>)ViewBag.RecentPaid;
+    int stale = ViewBag.StalePending;
+    var today = DateTime.Today;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">Tahsilat <span class="text-muted fs-6">@open.Count açık fatura · @open.Sum(i => i.NetAmount).ToString("N0", tr) ₺</span></h1>
+    <partial name="_ExcelStatus" model="CorpPulseWeb.Services.ExcelBook.Payments" />
+</div>
+
+@if (stale > 0)
+{
+    <form asp-action="RefreshOverdue" method="post" class="alert alert-warning small d-flex flex-wrap align-items-center gap-2">
+        <span><strong>@stale fatura</strong> vadesi geçtiği halde hâlâ "vadesi gelmedi" görünüyor (veri kalitesi kontrolü DQ-01).</span>
+        <button class="btn btn-sm btn-warning">Durumlarını "vadesi geçti" yap</button>
+    </form>
+}
+
+<form method="get" class="mb-3" style="max-width:420px">
+    <div class="input-group input-group-sm">
+        <input class="form-control" name="q" value="@ViewBag.Query" placeholder="Firma adı veya fatura no" />
+        <button class="btn btn-outline-secondary">Ara</button>
+    </div>
+</form>
+
+<div class="cp-panel mb-4">
+    <h2 class="h6">Açık faturalar <span class="text-muted">(en eski vade üstte)</span></h2>
+    <table class="table table-sm cp-table align-middle mb-0">
+        <thead>
+            <tr><th>No</th><th>Müşteri</th><th>Vade</th><th class="text-end">Gecikme</th><th class="text-end">Tutar</th><th>Durum</th><th style="width:260px">Ödeme kaydet</th></tr>
+        </thead>
+        <tbody>
+        @foreach (var i in open)
+        {
+            var days = (today - i.DueDate).Days;
+            <tr>
+                <td><a asp-controller="Invoices" asp-action="Details" asp-route-id="@i.InvoiceId">@i.InvoiceId</a></td>
+                <td>@i.Customer?.CompanyName <span class="text-muted small">@i.Customer?.Segment</span></td>
+                <td>@i.DueDate.ToString("dd.MM.yyyy")</td>
+                <td class="text-end">@(days > 0 ? days + " gün" : "–")</td>
+                <td class="text-end">@i.NetAmount.ToString("N2", tr) ₺</td>
+                <td><span class="cp-status @(i.Status == InvoiceStatuses.Overdue ? "cp-critical" : "cp-warning")">@InvoiceStatuses.Label(i.Status)</span></td>
+                <td>
+                    <form asp-action="Pay" method="post" class="d-flex gap-1">
+                        <input type="hidden" name="InvoiceId" value="@i.InvoiceId" />
+                        <input type="date" name="PaidDate" class="form-control form-control-sm" value="@today.ToString("yyyy-MM-dd")"
+                               min="@i.InvoiceDate.ToString("yyyy-MM-dd")" max="@today.ToString("yyyy-MM-dd")" />
+                        <button class="btn btn-sm btn-success text-nowrap">Ödendi</button>
+                    </form>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+
+<div class="cp-panel">
+    <h2 class="h6">Son tahsilatlar</h2>
+    <table class="table table-sm cp-table align-middle mb-0">
+        <thead><tr><th>No</th><th>Müşteri</th><th>Vade</th><th>Ödeme</th><th class="text-end">Vadeye göre</th><th class="text-end">Tutar</th></tr></thead>
+        <tbody>
+        @foreach (var i in recent)
+        {
+            var diff = (i.PaidDate!.Value - i.DueDate).Days;
+            <tr>
+                <td>@i.InvoiceId</td>
+                <td>@i.Customer?.CompanyName</td>
+                <td>@i.DueDate.ToString("dd.MM.yyyy")</td>
+                <td>@i.PaidDate?.ToString("dd.MM.yyyy")</td>
+                <td class="text-end">@(diff > 0 ? $"{diff} gün geç" : "vadesinde")</td>
+                <td class="text-end">@i.NetAmount.ToString("N2", tr) ₺</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

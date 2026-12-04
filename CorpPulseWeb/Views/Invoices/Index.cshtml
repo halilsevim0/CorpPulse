@@ -1,0 +1,50 @@
+@using System.Globalization
+@model List<Invoice>
+@{
+    ViewData["Title"] = "Faturalar";
+    var tr = CultureInfo.GetCultureInfo("tr-TR");
+    string? status = ViewBag.Status;
+    string Badge(string s) => s switch
+    {
+        InvoiceStatuses.Overdue => "cp-status cp-critical",
+        InvoiceStatuses.Pending => "cp-status cp-warning",
+        _ => "cp-status cp-good"
+    };
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">Faturalar <span class="text-muted fs-6">@ViewBag.Total kayıt · ekranda son 100</span></h1>
+    <div class="d-flex gap-2 align-items-center">
+        <partial name="_ExcelStatus" model="CorpPulseWeb.Services.ExcelBook.Invoices" />
+        <a class="btn btn-sm btn-primary text-nowrap" asp-action="Create">+ Yeni fatura</a>
+    </div>
+</div>
+
+<div class="btn-group btn-group-sm mb-3">
+    <a class="btn btn-outline-secondary @(status is null ? "active" : "")" asp-action="Index">Tümü</a>
+    <a class="btn btn-outline-secondary @(status == "Pending" ? "active" : "")" asp-action="Index" asp-route-status="Pending">Vadesi gelmedi</a>
+    <a class="btn btn-outline-secondary @(status == "Overdue" ? "active" : "")" asp-action="Index" asp-route-status="Overdue">Vadesi geçti</a>
+    <a class="btn btn-outline-secondary @(status == "Paid" ? "active" : "")" asp-action="Index" asp-route-status="Paid">Ödendi</a>
+</div>
+
+<div class="cp-panel">
+    <table class="table table-sm cp-table align-middle mb-0">
+        <thead>
+            <tr><th>No</th><th>Tarih</th><th>Müşteri</th><th>Vade</th><th class="text-end">Net tutar</th><th>Durum</th><th></th></tr>
+        </thead>
+        <tbody>
+        @foreach (var i in Model)
+        {
+            <tr>
+                <td>@i.InvoiceId</td>
+                <td>@i.InvoiceDate.ToString("dd.MM.yyyy")</td>
+                <td>@i.Customer?.CompanyName <span class="text-muted small">@i.Customer?.Segment</span></td>
+                <td>@i.DueDate.ToString("dd.MM.yyyy")</td>
+                <td class="text-end">@i.NetAmount.ToString("N2", tr) ₺</td>
+                <td><span class="@Badge(i.Status)">@InvoiceStatuses.Label(i.Status)</span></td>
+                <td class="text-end"><a asp-action="Details" asp-route-id="@i.InvoiceId">Detay</a></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

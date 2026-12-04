@@ -1,0 +1,61 @@
+@using System.Globalization
+@model Invoice
+@{
+    ViewData["Title"] = $"Fatura #{Model.InvoiceId}";
+    var tr = CultureInfo.GetCultureInfo("tr-TR");
+    var net = Model.NetAmount;
+    var profit = Model.Details.Sum(d => d.NetProfit);
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">Fatura #@Model.InvoiceId</h1>
+    <div class="d-flex gap-2 align-items-center">
+        <partial name="_ExcelStatus" model="CorpPulseWeb.Services.ExcelBook.Invoices" />
+        <a class="btn btn-sm btn-outline-secondary" asp-action="Index">Listeye dön</a>
+    </div>
+</div>
+
+<div class="cp-panel mb-3">
+    <div class="row g-3">
+        <div class="col-md-4"><div class="text-muted small">Müşteri</div>@Model.Customer?.CompanyName <span class="text-muted small">@Model.Customer?.Segment</span></div>
+        <div class="col-md-2"><div class="text-muted small">Fatura tarihi</div>@Model.InvoiceDate.ToString("dd.MM.yyyy")</div>
+        <div class="col-md-2"><div class="text-muted small">Vade</div>@Model.DueDate.ToString("dd.MM.yyyy")</div>
+        <div class="col-md-2"><div class="text-muted small">Durum</div>@InvoiceStatuses.Label(Model.Status)</div>
+        <div class="col-md-2"><div class="text-muted small">Ödeme</div>@(Model.PaidDate?.ToString("dd.MM.yyyy") ?? "–")</div>
+    </div>
+</div>
+
+<div class="cp-panel">
+    <table class="table table-sm cp-table align-middle mb-0">
+        <thead>
+            <tr>
+                <th>Ürün</th><th class="text-end">Miktar</th><th class="text-end">Birim fiyat</th><th class="text-end">İndirim</th>
+                <th class="text-end">Satış anı maliyeti</th><th class="text-end">Net ciro</th><th class="text-end">Net kâr</th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var d in Model.Details.OrderBy(x => x.DetailId))
+        {
+            <tr>
+                <td>@d.Product?.ProductName</td>
+                <td class="text-end">@d.Quantity.ToString("N0", tr)</td>
+                <td class="text-end">@d.UnitPrice.ToString("N2", tr) ₺</td>
+                <td class="text-end">%@((d.DiscountRate * 100).ToString("0.##", tr))</td>
+                <td class="text-end">@d.UnitCostAtSale.ToString("N2", tr) ₺</td>
+                <td class="text-end">@d.NetRevenue.ToString("N2", tr) ₺</td>
+                <td class="text-end">
+                    @d.NetProfit.ToString("N2", tr) ₺
+                    @if (d.NetProfit < 0) { <span class="cp-status cp-critical ms-1">ZARAR</span> }
+                </td>
+            </tr>
+        }
+        </tbody>
+        <tfoot>
+            <tr class="fw-semibold">
+                <td colspan="5">Toplam</td>
+                <td class="text-end">@net.ToString("N2", tr) ₺</td>
+                <td class="text-end">@profit.ToString("N2", tr) ₺ <span class="text-muted small">(marj %@((net == 0 ? 0 : profit / net * 100).ToString("N1", tr)))</span></td>
+            </tr>
+        </tfoot>
+    </table>
+</div>

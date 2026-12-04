@@ -1,0 +1,24 @@
+@using CorpPulseWeb.Services
+@model ExcelBook
+@inject IExcelSync Sync
+@{
+    var s = Sync.GetState(Model);
+}
+@* Shows where the screen's Excel copy lives and whether it is up to date. *@
+<div class="cp-excel-status small d-flex flex-wrap align-items-center gap-2">
+    <a class="btn btn-sm btn-outline-success text-nowrap" asp-controller="Excel" asp-action="Download" asp-route-book="@Model">
+        @Sync.FileName(Model) indir
+    </a>
+    @if (s.LastError is not null)
+    {
+        <span class="text-warning-emphasis">⚠ @s.LastError</span>
+    }
+    else if (s.Pending)
+    {
+        <span class="text-muted">Excel güncelleniyor…</span>
+    }
+    else if (s.LastWrittenAt is not null)
+    {
+        <span class="text-muted">Excel güncel · son yazma @s.LastWrittenAt.Value.ToString("HH:mm:ss")</span>
+    }
+</div>

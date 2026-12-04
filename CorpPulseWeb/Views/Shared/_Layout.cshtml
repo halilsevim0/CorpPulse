@@ -23,7 +23,16 @@
                             <a class="nav-link text-dark" asp-area="" asp-controller="Dashboard" asp-action="Index">Dashboard</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
+                            <a class="nav-link text-dark" asp-area="" asp-controller="Invoices" asp-action="Index">Faturalar</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link text-dark" asp-area="" asp-controller="Payments" asp-action="Index">Tahsilat</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link text-dark" asp-area="" asp-controller="Customers" asp-action="Index">Müşteriler</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link text-dark" asp-area="" asp-controller="Products" asp-action="Index">Ürünler</a>
                         </li>
                     </ul>
                 </div>
@@ -32,6 +41,14 @@
     </header>
     <div class="container-xxl">
         <main role="main" class="pb-3">
+            @if (TempData["Message"] is string msg)
+            {
+                <div class="alert alert-success py-2 small" role="status">@msg</div>
+            }
+            @if (TempData["Warning"] is string warn)
+            {
+                <div class="alert alert-warning py-2 small" role="alert">@warn</div>
+            }
             @RenderBody()
         </main>
     </div>

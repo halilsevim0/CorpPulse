@@ -1,0 +1,48 @@
+@using System.Globalization
+@model ProductForm
+@{
+    var isNew = Model.ProductId is null;
+    ViewData["Title"] = isNew ? "Yeni ürün" : "Ürün düzenle";
+    var tr = CultureInfo.GetCultureInfo("tr-TR");
+}
+
+<h1 class="h3 mb-3">@ViewData["Title"]</h1>
+
+<form asp-action="Save" method="post" class="cp-panel" style="max-width:560px">
+    <input type="hidden" asp-for="ProductId" />
+    <div asp-validation-summary="ModelOnly" class="text-danger small"></div>
+
+    <div class="mb-3">
+        <label asp-for="ProductName" class="form-label"></label>
+        <input asp-for="ProductName" class="form-control" autofocus />
+        <span asp-validation-for="ProductName" class="text-danger small"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="Category" class="form-label"></label>
+        <input asp-for="Category" class="form-control" list="categories" />
+        <datalist id="categories"><option>Software</option><option>Hardware</option><option>Cloud</option><option>Services</option></datalist>
+        <span asp-validation-for="Category" class="text-danger small"></span>
+    </div>
+    <div class="row g-3 mb-3">
+        <div class="col">
+            <label asp-for="UnitCost" class="form-label"></label>
+            @* type="text": Turkish decimal comma (1250,50). A number input would post a dot. *@
+            <input id="UnitCost" name="UnitCost"value="@Model.UnitCost?.ToString("0.##", tr)" class="form-control text-end" inputmode="decimal" />
+            <span asp-validation-for="UnitCost" class="text-danger small"></span>
+        </div>
+        <div class="col">
+            <label asp-for="ListPrice" class="form-label"></label>
+            <input id="ListPrice" name="ListPrice"value="@Model.ListPrice?.ToString("0.##", tr)" class="form-control text-end" inputmode="decimal" />
+            <span asp-validation-for="ListPrice" class="text-danger small"></span>
+        </div>
+    </div>
+    @if (!isNew)
+    {
+        <div class="alert alert-info small py-2">
+            Maliyeti değiştirmek geçmiş faturaları etkilemez: her fatura satırı, satış anındaki maliyeti
+            (<code>UnitCostAtSale</code>) kendi içinde saklar. Yeni maliyet sadece bundan sonraki faturalara uygulanır.
+        </div>
+    }
+    <button class="btn btn-primary">Kaydet</button>
+    <a asp-action="Index" class="btn btn-link">Vazgeç</a>
+</form>

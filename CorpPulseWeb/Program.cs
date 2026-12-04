@@ -18,7 +18,22 @@ builder.Services.Configure<AnthropicOptions>(builder.Configuration.GetSection(An
 builder.Services.AddSingleton<IExecutiveSummaryService, ExecutiveSummaryService>();
 builder.Services.AddSingleton<IDashboardExcelExporter, DashboardExcelExporter>();   // stateless
 
+// Live Excel copies of the data-entry tables: a queue (singleton) + a background worker.
+builder.Services.Configure<ExcelSyncOptions>(builder.Configuration.GetSection(ExcelSyncOptions.SectionName));
+builder.Services.AddSingleton<IExcelSync, ExcelSync>();
+builder.Services.AddHostedService<ExcelSyncWorker>();
+
 var app = builder.Build();
+
+// Fixed Turkish culture for every request: forms accept "1250,50" and dates show as 05.12.2026,
+// whatever the server machine's own culture is.
+var trCulture = new System.Globalization.CultureInfo("tr-TR");
+app.UseRequestLocalization(new Microsoft.AspNetCore.Builder.RequestLocalizationOptions
+{
+    DefaultRequestCulture = new Microsoft.AspNetCore.Localization.RequestCulture(trCulture),
+    SupportedCultures = [trCulture],
+    SupportedUICultures = [trCulture]
+});
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())

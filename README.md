@@ -152,6 +152,45 @@ The list margin is only 15%, so any discount above roughly 10–15% (as supplier
 
 **Churn is visible before it shows up in revenue.** **5 customers** have placed no order for 102–110 days (`YUKSEK KAYIP RISKI`), together worth **₺5.07M** of annual revenue. One more is in the 60–90 day warning window.
 
+### Data entry with live Excel copies
+
+The web app also covers the order-to-cash steps that feed the analysis. It has four entry screens:
+
+| Screen | What it does | Business rules applied on save |
+|---|---|---|
+| **Faturalar** (invoices) | Pick a customer and add product lines, with a live net/profit preview | Due date = invoice date + 60 days (Enterprise) or + 30 days (SME). `UnitCostAtSale` is snapshotted from the product. A line sold below cost is highlighted and cannot be saved without an explicit confirmation. |
+| **Tahsilat** (payments) | Record a payment; list open invoices oldest-due first | Status and `PaidDate` change together. The update is atomic, so a payment recorded twice at the same moment is rejected once. Also flags and fixes past-due invoices still marked `Pending` (data-quality check DQ-01). |
+| **Müşteriler** (customers) | Add, edit or deactivate customers | Unique company names. Inactive customers cannot be invoiced. |
+| **Ürünler** (products) | Add or edit products, cost and list price | Changing a cost does not rewrite past invoices. |
+
+Each screen keeps its own Excel file up to date in `reports/live/`: `Faturalar.xlsx`, `Tahsilatlar.xlsx`, `Musteriler.xlsx` and `Urunler.xlsx`. Each file is downloadable from its screen.
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant C as Controller
+    participant DB as SQL Server
+    participant Q as ExcelSync queue
+    participant W as ExcelSyncWorker
+    U->>C: Save form
+    C->>DB: SaveChanges (one transaction)
+    C->>Q: Request(Invoices, Payments, ...)
+    C-->>U: Redirect (no wait for Excel)
+    W->>Q: read (300 ms debounce)
+    W->>DB: query the full table
+    W->>W: build .xlsx, write temp file, swap
+    alt File open in Excel (locked)
+        W->>Q: retry in 15 s, screen shows a warning
+    end
+```
+
+**Why the database writes first and Excel is rebuilt afterwards, instead of appending rows straight into the .xlsx:**
+- An Excel file that someone has open is locked. A direct write would fail, and the entry would be lost.
+- Two users saving at the same moment would overwrite each other's rows.
+- Rebuilding from the database is idempotent: if one write fails, the next one still produces the complete, correct file.
+
+This was tested by holding `Faturalar.xlsx` locked while editing a customer. The screen showed the warning, and the file caught up automatically about 15 s after the lock was released.
+
 ### Analysis workbook (Excel)
 
 [`reports/CorpPulse_Analysis.xlsx`](reports/CorpPulse_Analysis.xlsx) is the hand-off file for finance and management. Labels are in Turkish. It has three kinds of sheets:
@@ -250,6 +289,9 @@ CorpPulse/
 │   └── export_analysis_xlsx.py   # builds the Excel workbook from CorpPulseDB
 └── CorpPulseWeb/                 # ASP.NET Core MVC (.NET 8)
     ├── Controllers/DashboardController.cs
+    ├── Controllers/{Invoices,Payments,Customers,Products,Excel}Controller.cs
+    ├── Models/Entities.cs, FormModels.cs
+    ├── Services/ExcelSync.cs         # queue + background worker for the live Excel files
     ├── Data/CorpPulseContext.cs
     ├── Models/AnalysisModels.cs
     ├── Services/ExecutiveSummaryService.cs

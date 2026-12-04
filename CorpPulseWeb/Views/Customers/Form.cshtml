@@ -1,0 +1,48 @@
+@model CustomerForm
+@{
+    var isNew = Model.CustomerId is null;
+    ViewData["Title"] = isNew ? "Yeni müşteri" : "Müşteri düzenle";
+}
+
+<h1 class="h3 mb-3">@ViewData["Title"]</h1>
+
+<form asp-action="Save" method="post" class="cp-panel" style="max-width:560px">
+    <input type="hidden" asp-for="CustomerId" />
+    <div asp-validation-summary="ModelOnly" class="text-danger small"></div>
+
+    <div class="mb-3">
+        <label asp-for="CompanyName" class="form-label"></label>
+        <input asp-for="CompanyName" class="form-control" autofocus />
+        <span asp-validation-for="CompanyName" class="text-danger small"></span>
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Segment</label>
+        <select asp-for="Segment" class="form-select">
+            <option value="Enterprise">Enterprise (vade 60 gün)</option>
+            <option value="SME">SME (vade 30 gün)</option>
+        </select>
+        <div class="form-text">Segment, bu müşteriye kesilecek faturaların vadesini belirler.</div>
+        <span asp-validation-for="Segment" class="text-danger small"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="Industry" class="form-label"></label>
+        <input asp-for="Industry" class="form-control" list="industries" />
+        <datalist id="industries">
+            <option>Finance</option><option>Healthcare</option><option>Logistics</option>
+            <option>Manufacturing</option><option>Retail</option><option>E-commerce</option>
+            <option>Construction</option><option>Education</option><option>Energy</option>
+        </datalist>
+        <span asp-validation-for="Industry" class="text-danger small"></span>
+    </div>
+
+    <div class="form-check mb-3">
+        <input asp-for="IsActive" class="form-check-input" />
+        <label asp-for="IsActive" class="form-check-label"></label>
+        <div class="form-text">Pasif müşteriye fatura kesilemez ve churn analizine girmez.</div>
+    </div>
+
+    <button class="btn btn-primary">Kaydet</button>
+    <a asp-action="Index" class="btn btn-link">Vazgeç</a>
+</form>

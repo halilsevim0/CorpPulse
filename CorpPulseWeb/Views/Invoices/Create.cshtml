@@ -1,0 +1,186 @@
+@using System.Globalization
+@using System.Text.Json
+@model InvoiceForm
+@{
+    ViewData["Title"] = "Yeni fatura";
+    var tr = CultureInfo.GetCultureInfo("tr-TR");
+    var customers = (List<CustomerOption>)ViewBag.Customers;
+    var products = (List<ProductOption>)ViewBag.Products;
+    var lossLines = ViewBag.LossLines as List<string>;
+    string Num(decimal? v) => v?.ToString("0.##", tr) ?? "";
+}
+
+<h1 class="h3 mb-3">Yeni fatura</h1>
+
+<form asp-action="Create" method="post" id="invoiceForm">
+    <div asp-validation-summary="All" class="text-danger small mb-2"></div>
+
+    <div class="cp-panel mb-3">
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label asp-for="CustomerId" class="form-label"></label>
+                <select asp-for="CustomerId" class="form-select" id="customer">
+                    <option value="">Müşteri seçin…</option>
+                    @foreach (var c in customers)
+                    {
+                        <option value="@c.Id" data-segment="@c.Segment" selected="@(Model.CustomerId == c.Id)">@c.Name (@c.Segment)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="InvoiceDate" class="form-label"></label>
+                <input asp-for="InvoiceDate" type="date" class="form-control" id="invoiceDate"
+                       value="@Model.InvoiceDate?.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Vade (otomatik)</label>
+                <input class="form-control" id="dueDate" readonly tabindex="-1" />
+                <div class="form-text">Enterprise +60 gün, SME +30 gün</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="cp-panel mb-3">
+        <table class="table table-sm align-middle mb-2" id="lines">
+            <thead>
+                <tr>
+                    <th style="min-width:220px">Ürün</th>
+                    <th style="width:90px">Miktar</th>
+                    <th style="width:140px">Birim fiyat (₺)</th>
+                    <th style="width:110px">İndirim (%)</th>
+                    <th class="text-end" style="width:150px">Net tutar</th>
+                    <th class="text-end" style="width:150px">Net kâr</th>
+                    <th style="width:40px"></th>
+                </tr>
+            </thead>
+            <tbody>
+            @for (int i = 0; i < Model.Lines.Count; i++)
+            {
+                var l = Model.Lines[i];
+                <tr class="line">
+                    <td>
+                        <select name="Lines[@i].ProductId" class="form-select form-select-sm product">
+                            <option value="">–</option>
+                            @foreach (var p in products)
+                            {
+                                <option value="@p.Id" selected="@(l.ProductId == p.Id)">@p.Name</option>
+                            }
+                        </select>
+                    </td>
+                    <td><input name="Lines[@i].Quantity" value="@l.Quantity" type="number" min="1" step="1" class="form-control form-control-sm text-end qty" /></td>
+                    @* text inputs: Turkish decimal comma, e.g. 1250,50 *@
+                    <td><input name="Lines[@i].UnitPrice" value="@Num(l.UnitPrice)" inputmode="decimal" class="form-control form-control-sm text-end price" placeholder="liste fiyatı" /></td>
+                    <td><input name="Lines[@i].DiscountPercent" value="@Num(l.DiscountPercent)" inputmode="decimal" class="form-control form-control-sm text-end disc" placeholder="0" /></td>
+                    <td class="text-end net">–</td>
+                    <td class="text-end profit">–</td>
+                    <td><button type="button" class="btn btn-sm btn-link text-danger remove" title="Satırı temizle">✕</button></td>
+                </tr>
+            }
+            </tbody>
+            <tfoot>
+                <tr class="fw-semibold">
+                    <td colspan="4"><button type="button" class="btn btn-sm btn-outline-secondary" id="addLine">+ Satır ekle</button></td>
+                    <td class="text-end" id="totalNet">–</td>
+                    <td class="text-end" id="totalProfit">–</td>
+                    <td></td>
+                </tr>
+            </tfoot>
+        </table>
+        <div class="small text-muted">Birim fiyat boş bırakılırsa ürünün liste fiyatı kullanılır. Maliyet, kayıt anındaki ürün maliyetinden alınır.</div>
+    </div>
+
+    <div id="lossBox" class="alert alert-danger small @(lossLines is null ? "d-none" : "")">
+        <strong>Maliyetin altında satış.</strong> Kırmızı satırlar zararına satılıyor (iş kuralı: net kâr &lt; 0 → KRITIK ZARAR).
+        @if (lossLines is not null)
+        {
+            <ul class="mb-1 mt-1">@foreach (var s in lossLines) { <li>@s</li> }</ul>
+        }
+        <div class="form-check mt-1">
+            <input asp-for="ConfirmLoss" class="form-check-input" />
+            <label asp-for="ConfirmLoss" class="form-check-label"></label>
+        </div>
+    </div>
+
+    <button class="btn btn-primary">Faturayı kaydet</button>
+    <a asp-action="Index" class="btn btn-link">Vazgeç</a>
+</form>
+
+@section Scripts {
+<script>
+(() => {
+    // Product prices/costs for the live preview. The server recalculates everything on save;
+    // this is only feedback while typing.
+    const products = @Html.Raw(JsonSerializer.Serialize(products.ToDictionary(p => p.Id.ToString(), p => new { list = p.ListPrice, cost = p.UnitCost })));
+    const fmt = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const money = v => fmt.format(v) + ' ₺';
+    // Turkish input: "1.250,50" -> 1250.5
+    const parseTr = s => { s = (s || '').trim(); if (!s) return null; const v = Number(s.replace(/\./g, '').replace(',', '.')); return isNaN(v) ? null : v; };
+
+    const tbody = document.querySelector('#lines tbody');
+    const lossBox = document.getElementById('lossBox');
+
+    function recalc() {
+        let totNet = 0, totProfit = 0, anyLoss = false;
+        tbody.querySelectorAll('tr.line').forEach(tr => {
+            const p = products[tr.querySelector('.product').value];
+            const qty = Number(tr.querySelector('.qty').value) || 0;
+            const priceInput = tr.querySelector('.price');
+            if (p) priceInput.placeholder = fmt.format(p.list);
+            const price = parseTr(priceInput.value) ?? (p ? p.list : 0);
+            const disc = (parseTr(tr.querySelector('.disc').value) ?? 0) / 100;
+            const ok = p && qty > 0;
+            const net = ok ? qty * price * (1 - disc) : 0;
+            const profit = ok ? net - qty * p.cost : 0;
+            tr.querySelector('.net').textContent = ok ? money(net) : '–';
+            tr.querySelector('.profit').textContent = ok ? money(profit) : '–';
+            const loss = ok && price * (1 - disc) < p.cost;
+            tr.classList.toggle('table-danger', loss);
+            anyLoss ||= loss;
+            totNet += net; totProfit += profit;
+        });
+        document.getElementById('totalNet').textContent = money(totNet);
+        document.getElementById('totalProfit').textContent =
+            money(totProfit) + (totNet ? ` (%${(totProfit / totNet * 100).toFixed(1).replace('.', ',')})` : '');
+        if (anyLoss) lossBox.classList.remove('d-none');
+    }
+
+    function renumber() {
+        tbody.querySelectorAll('tr.line').forEach((tr, i) =>
+            tr.querySelectorAll('[name]').forEach(el => el.name = el.name.replace(/Lines\[\d+\]/, `Lines[${i}]`)));
+    }
+
+    document.getElementById('addLine').addEventListener('click', () => {
+        const last = tbody.querySelector('tr.line:last-child');
+        const row = last.cloneNode(true);
+        row.querySelectorAll('input').forEach(i => i.value = '');
+        row.querySelector('select').value = '';
+        tbody.appendChild(row);
+        renumber(); recalc();
+    });
+
+    tbody.addEventListener('click', e => {
+        if (!e.target.classList.contains('remove')) return;
+        const tr = e.target.closest('tr');
+        if (tbody.querySelectorAll('tr.line').length > 1) tr.remove();
+        else { tr.querySelectorAll('input').forEach(i => i.value = ''); tr.querySelector('select').value = ''; }
+        renumber(); recalc();
+    });
+    tbody.addEventListener('input', recalc);
+    tbody.addEventListener('change', recalc);
+
+    // Due date preview from segment payment terms.
+    const customer = document.getElementById('customer'), date = document.getElementById('invoiceDate'), due = document.getElementById('dueDate');
+    function updateDue() {
+        const seg = customer.selectedOptions[0]?.dataset.segment;
+        if (!seg || !date.value) { due.value = ''; return; }
+        const d = new Date(date.value + 'T00:00:00');
+        d.setDate(d.getDate() + (seg === 'Enterprise' ? 60 : 30));
+        due.value = d.toLocaleDateString('tr-TR');
+    }
+    customer.addEventListener('change', updateDue);
+    date.addEventListener('change', updateDue);
+
+    updateDue(); recalc();
+})();
+</script>
+}

@@ -1,0 +1,51 @@
+@using System.Globalization
+@model List<Product>
+@{
+    ViewData["Title"] = "Ürünler";
+    var tr = CultureInfo.GetCultureInfo("tr-TR");
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">Ürünler <span class="text-muted fs-6">@Model.Count kayıt</span></h1>
+    <div class="d-flex gap-2 align-items-center">
+        <partial name="_ExcelStatus" model="CorpPulseWeb.Services.ExcelBook.Products" />
+        <a class="btn btn-sm btn-primary text-nowrap" asp-action="Create">+ Yeni ürün</a>
+    </div>
+</div>
+
+<div class="cp-panel">
+    <table class="table table-sm cp-table align-middle mb-0">
+        <thead>
+            <tr>
+                <th>No</th><th>Ürün</th><th>Kategori</th>
+                <th class="text-end">Birim maliyet</th><th class="text-end">Liste fiyatı</th>
+                <th class="text-end" title="Bu orandan yüksek indirim verilirse ürün zararına satılır">Liste marjı</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var p in Model)
+        {
+            var margin = p.ListPrice == 0 ? (decimal?)null : (p.ListPrice - p.UnitCost) / p.ListPrice * 100;
+            <tr>
+                <td>@p.ProductId</td>
+                <td>@p.ProductName</td>
+                <td>@p.Category</td>
+                <td class="text-end">@p.UnitCost.ToString("N2", tr) ₺</td>
+                <td class="text-end">@p.ListPrice.ToString("N2", tr) ₺</td>
+                <td class="text-end">
+                    @if (margin is null) { <span>–</span> }
+                    else
+                    {
+                        <span class="@(margin < 20 ? "cp-status cp-warning" : "")">%@margin.Value.ToString("N1", tr)</span>
+                    }
+                </td>
+                <td class="text-end"><a asp-action="Edit" asp-route-id="@p.ProductId">Düzenle</a></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+<p class="small text-muted mt-2">
+    Liste marjı, zarar etmeden verilebilecek en yüksek indirimdir. %20'nin altındakiler işaretlidir: küçük bir indirim bile bu ürünleri zarara sokar.
+</p>
