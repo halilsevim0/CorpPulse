@@ -4,7 +4,7 @@ CorpPulse is a financial analytics system for a fictional B2B IT company, **Nova
 
 > **Stack:** MS SQL Server · T-SQL views · ASP.NET Core MVC (.NET 8) · EF Core 8 · Chart.js · Python (test data) · Claude API (executive summary)
 >
-> **Docs:** [Functional Requirements (FRD)](docs/FRD.md) · [Process flows](docs/process-flow.md)
+> **Docs:** [Functional Requirements (FRD)](docs/FRD.md) · [Process flows](docs/process-flow.md) · [Analysis workbook (Excel)](reports/CorpPulse_Analysis.xlsx)
 
 ---
 
@@ -152,6 +152,23 @@ The list margin is only 15%, so any discount above roughly 10–15% (as supplier
 
 **Churn is visible before it shows up in revenue.** **5 customers** have placed no order for 102–110 days (`YUKSEK KAYIP RISKI`), together worth **₺5.07M** of annual revenue. One more is in the 60–90 day warning window.
 
+### Analysis workbook (Excel)
+
+[`reports/CorpPulse_Analysis.xlsx`](reports/CorpPulse_Analysis.xlsx) is the hand-off file for finance and management. Labels are in Turkish. It has three kinds of sheets:
+
+- **Data sheets** (`Veri_*`): the raw invoice lines, overdue invoices and customers, pulled from the database.
+- **Analysis sheets:** trend, profitability, scenario, aging, at-risk customers and a summary. Every number is an Excel formula over the data sheets (`SUMIFS`, `COUNTIFS`, `INDEX/MATCH`), never a pasted result, so any figure can be traced back to its invoice lines.
+- **`Varsayımlar` sheet:** the levers (reference date, churn thresholds, margin threshold and two discount caps). Changing one recalculates the whole workbook, for example to test a 7% POS discount cap.
+
+Regenerate the workbook after the data changes:
+
+```powershell
+pip install openpyxl pyodbc
+python scripts\export_analysis_xlsx.py --server .\SQLEXPRESS
+```
+
+Requires Excel 2019 or Microsoft 365, because one column uses `MAXIFS`. Verified: all 977 analysis formulas evaluate without errors, and the totals match the SQL views (₺51,377,194 revenue; ₺7,107,346 overdue; −₺219,273 POS loss; +₺377,045 with a 10% cap).
+
 **Recommended actions**
 1. Put a discount floor on POS hardware (or reprice it) and require approval for Enterprise discounts above 10%.
 2. Tighten SME credit terms and start collection calls with the top three debtors.
@@ -224,8 +241,11 @@ CorpPulse/
 ├── docs/
 │   ├── FRD.md                    # requirements, business rules, traceability
 │   └── process-flow.md           # order-to-cash, invoice lifecycle, request flow
+├── reports/
+│   └── CorpPulse_Analysis.xlsx   # formula-driven analysis workbook for management
 ├── scripts/
-│   └── generate_data.py          # synthetic data with hidden scenarios
+│   ├── generate_data.py          # synthetic data with hidden scenarios
+│   └── export_analysis_xlsx.py   # builds the Excel workbook from CorpPulseDB
 └── CorpPulseWeb/                 # ASP.NET Core MVC (.NET 8)
     ├── Controllers/DashboardController.cs
     ├── Data/CorpPulseContext.cs
