@@ -16,6 +16,7 @@ builder.Services.AddDbContext<CorpPulseContext>(options => options.UseSqlServer(
 builder.Services.AddMemoryCache();
 builder.Services.Configure<AnthropicOptions>(builder.Configuration.GetSection(AnthropicOptions.SectionName));
 builder.Services.AddSingleton<IExecutiveSummaryService, ExecutiveSummaryService>();
+builder.Services.AddSingleton<IDashboardExcelExporter, DashboardExcelExporter>();   // stateless
 
 var app = builder.Build();
 

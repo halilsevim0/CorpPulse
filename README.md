@@ -167,7 +167,9 @@ pip install openpyxl pyodbc
 python scripts\export_analysis_xlsx.py --server .\SQLEXPRESS
 ```
 
-Requires Excel 2019 or Microsoft 365, because one column uses `MAXIFS`. Verified: all 977 analysis formulas evaluate without errors, and the totals match the SQL views (₺51,377,194 revenue; ₺7,107,346 overdue; −₺219,273 POS loss; +₺377,045 with a 10% cap).
+The dashboard also has an **Excel'e aktar** button (`GET /Dashboard/Export`, built with ClosedXML). It downloads the KPIs and the three tables as an .xlsx with filterable Excel tables, in the same sort order as the page. The two files have different jobs: the dashboard export is a quick data dump of what is on screen, while the analysis workbook is the traceable, formula-driven model.
+
+The analysis workbook requires Excel 2019 or Microsoft 365, because one column uses `MAXIFS`. Verified: all 977 analysis formulas evaluate without errors, and the totals match the SQL views (₺51,377,194 revenue; ₺7,107,346 overdue; −₺219,273 POS loss; +₺377,045 with a 10% cap).
 
 **Recommended actions**
 1. Put a discount floor on POS hardware (or reprice it) and require approval for Enterprise discounts above 10%.
@@ -251,6 +253,7 @@ CorpPulse/
     ├── Data/CorpPulseContext.cs
     ├── Models/AnalysisModels.cs
     ├── Services/ExecutiveSummaryService.cs
+    ├── Services/DashboardExcelExporter.cs
     └── Views/Dashboard/Index.cshtml
 ```
 
