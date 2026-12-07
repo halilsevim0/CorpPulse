@@ -6,6 +6,17 @@ CorpPulse is a financial analytics system for a fictional B2B IT company, **Nova
 >
 > **Docs:** [Functional Requirements (FRD)](docs/FRD.md) · [Process flows](docs/process-flow.md) · [Analysis workbook (Excel)](reports/CorpPulse_Analysis.xlsx)
 
+![Financial health dashboard: net revenue, margin, overdue receivables, churn risk, margin by product and segment](docs/screenshots/dashboard.png)
+
+*Screenshot taken without an API key, so the AI summary card shows its "not configured" state; the rest of the dashboard does not depend on it.*
+
+<details>
+<summary><b>More screens</b>: collections</summary>
+
+**Collections.** Open invoices, oldest due date first, with a data-quality check that flags invoices still marked "not yet due" after their due date. (The user interface is in Turkish.)
+![Collections](docs/screenshots/payments.png)
+</details>
+
 ---
 
 ## 1. Business Problem
