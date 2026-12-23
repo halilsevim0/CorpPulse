@@ -54,7 +54,7 @@ flowchart LR
 - **Business logic lives in SQL views.** Every rule (margin thresholds, the overdue pool, churn windows) is defined once in T-SQL. The web layer reads the views through EF Core `[Keyless]` entities mapped with `ToView(...)`, so EF never tries to create or migrate them. An analyst can run the same views in SSMS and get the same numbers the dashboard shows.
 - **Sorting happens in C#, not in the views.** SQL Server does not guarantee row order from a view (it rejects `ORDER BY` there without `TOP`), so each list is ordered by the controller.
 - **KPIs are derived from the same lists as the tables**, inside the view model, so a card can never disagree with the table below it.
-- **The AI layer is optional and isolated.** With no API key, or if the API fails, the dashboard still renders; the summary card just says it isn't configured.
+- **The AI layer is optional and isolated.** With no API key, or if the API fails, the dashboard still renders; the summary card just says it is off.
 
 ### Data model
 
@@ -271,7 +271,7 @@ The summary is generated with the Claude API and is fully optional. The API key 
 dotnet user-secrets set "Anthropic:ApiKey" "<your-key>" --project CorpPulseWeb
 ```
 
-Or set the `ANTHROPIC_API_KEY` environment variable instead.
+Or set the `ANTHROPIC_API_KEY` environment variable instead. The feature is off by default, because it sends summary figures to an external API: also set `Anthropic:Enabled` to `true`.
 
 How the summary is generated:
 - **Data sent:** only aggregated figures (product × segment margins, segment-level receivables, churn status counts). No customer names leave the system.

@@ -20,6 +20,8 @@ public interface IExecutiveSummaryService
 public class AnthropicOptions
 {
     public const string SectionName = "Anthropic";
+    /// <summary>Off by default: when on, summary figures leave this computer. A key alone is not enough.</summary>
+    public bool Enabled { get; set; }
     public string? ApiKey { get; set; }
     public string Model { get; set; } = "claude-opus-5-5";
     public int TimeoutSeconds { get; set; } = 60;
@@ -50,6 +52,13 @@ public class ExecutiveSummaryService : IExecutiveSummaryService
 
     public async Task<string?> GenerateAsync(DashboardViewModel dashboard, CancellationToken ct = default)
     {
+        // 0) Closed to the outside unless someone switches it on deliberately.
+        if (!_options.Enabled)
+        {
+            _logger.LogInformation("AI summary skipped: Anthropic:Enabled is false.");
+            return null;
+        }
+
         // 1) No key -> feature is simply off. The dashboard must work without it.
         var apiKey = _options.ApiKey ?? Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY");
         if (string.IsNullOrWhiteSpace(apiKey))

@@ -72,7 +72,7 @@
     <h2 class="cp-panel-title">Yönetici özeti (AI)</h2>
     @if (string.IsNullOrWhiteSpace(Model.AiExecutiveSummary))
     {
-        <p class="text-muted mb-0">AI özeti yapılandırılmadı. Bir LLM API anahtarı tanımlandığında burada 3–4 cümlelik CFO özeti görünecek.</p>
+        <p class="text-muted mb-0">AI özeti kapalı: panel dışarıya veri göndermiyor.</p>
     }
     else
     {
@@ -170,7 +170,7 @@
 </div>
 
 @section Scripts {
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+    <script src="~/lib/chart.js/chart.umd.js"></script>
     <script>
         (function () {
             if (typeof Chart === "undefined") return;   // CDN unreachable: tables still carry all the data
