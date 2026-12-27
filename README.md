@@ -2,9 +2,9 @@
 
 CorpPulse is a financial analytics system for a fictional B2B IT company, **NovaTech Bilişim A.Ş.** It turns twelve months of invoice, customer and product data into three risk signals (margin erosion, collection risk and customer churn) and presents them on a management dashboard with an AI-generated CFO summary.
 
-> **Stack:** MS SQL Server · T-SQL views · ASP.NET Core MVC (.NET 8) · EF Core 8 · Chart.js · Python (test data) · Claude API (executive summary)
+> **Stack:** MS SQL Server · T-SQL views · ASP.NET Core MVC (.NET 8) · EF Core 8 · Chart.js · Power BI (DAX) · Python (test data) · Claude API (executive summary)
 >
-> **Docs:** [Functional Requirements (FRD)](docs/FRD.md) · [Process flows](docs/process-flow.md) · [Analysis workbook (Excel)](reports/CorpPulse_Analysis.xlsx)
+> **Docs:** [Functional Requirements (FRD)](docs/FRD.md) · [Process flows](docs/process-flow.md) · [Analysis workbook (Excel)](reports/CorpPulse_Analysis.xlsx) · [Power BI report](powerbi/CorpPulse.pbix)
 
 ![Financial health dashboard: net revenue, margin, overdue receivables, churn risk, margin by product and segment](docs/screenshots/dashboard.png)
 
@@ -201,6 +201,14 @@ sequenceDiagram
 - Rebuilding from the database is idempotent: if one write fails, the next one still produces the complete, correct file.
 
 This was tested by holding `Faturalar.xlsx` locked while editing a customer. The screen showed the warning, and the file caught up automatically about 15 s after the lock was released.
+
+### Power BI report
+
+![Power BI report: KPI cards, monthly revenue and margin, profit by product, top 10 overdue customers](docs/screenshots/powerbi.png)
+
+[`powerbi/CorpPulse.pbix`](powerbi/CorpPulse.pbix) answers the same management question on one page, with a segment slicer. It imports the four tables from [`CorpPulse_PowerBI_Veri.xlsx`](powerbi/CorpPulse_PowerBI_Veri.xlsx), so it opens without SQL Server. The model has four one-to-many relationships, a DAX calendar table and six DAX measures.
+
+The totals match the SQL views: ₺51.38M net revenue, 46.2% margin, ₺7.11M overdue across 133 invoices, and 5 high-churn-risk customers. Build steps and DAX (in Turkish): [`PowerBI_Rehber.md`](powerbi/PowerBI_Rehber.md). To refresh the data, point the source at your local copy of the workbook.
 
 ### Analysis workbook (Excel)
 
