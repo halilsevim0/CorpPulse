@@ -4,7 +4,7 @@ CorpPulse is a financial analytics system for a fictional B2B IT company, **Nova
 
 > **Stack:** MS SQL Server · T-SQL views · ASP.NET Core MVC (.NET 8) · EF Core 8 · Chart.js · Power BI (DAX) · Python (test data) · Claude API (executive summary)
 >
-> **Docs:** [Functional Requirements (FRD)](docs/FRD.md) · [Process flows](docs/process-flow.md) · [Analysis workbook (Excel)](reports/CorpPulse_Analysis.xlsx) · [Power BI report](powerbi/CorpPulse.pbix)
+> **Docs:** [Executive summary (1 page)](docs/executive-summary.md) · [Functional Requirements (FRD)](docs/FRD.md) · [Process flows](docs/process-flow.md) · [Analysis workbook (Excel)](reports/CorpPulse_Analysis.xlsx) · [Power BI report](powerbi/CorpPulse.pbix)
 
 ![Financial health dashboard: net revenue, margin, overdue receivables, churn risk, margin by product and segment](docs/screenshots/dashboard.png)
 
@@ -286,6 +286,25 @@ How the summary is generated:
 - **Caching:** the summary is cached for 60 minutes and keyed by a hash of the input figures, so page refreshes don't trigger new API calls.
 - **Failure handling:** if the key is missing or the call fails, the card shows a "not configured" note and the rest of the dashboard works normally.
 
+### 4. (Optional) Daily load
+
+`scripts/daily_load.py` loads one day of invoices from the ERP export and checks it, in one transaction:
+
+```powershell
+pip install pyodbc
+python scripts\daily_load.py --date 2026-12-01 --server .\SQLEXPRESS --dry-run   # check only, then roll back
+python scripts\daily_load.py --date 2026-12-01 --server .\SQLEXPRESS
+```
+
+- **Validation:** a bad invoice is rejected as a whole and written to `rejected.csv` with the reason. The sample day has one on purpose: a discount typed as `15` instead of `0.15`. If more than 10% are rejected, nothing is loaded.
+- **Status is derived from the dates**, so a past-due invoice can no longer stay `Pending` (FRD A-01, DQ-01).
+- **Safe to re-run:** a second run of the same day changes nothing. If a check fails after the load, everything is rolled back.
+- **Tests:** `python -m unittest discover tests`. The 8 tests run on an in-memory SQLite copy of the seed data. They cover the rules, not the SQL Server connection.
+
+To run it every morning, create a Windows Task Scheduler job that starts `python scripts\daily_load.py` in the repository folder. Without `--date` it loads today's folder.
+
+The findings in this README are for the seed data. After a real load the totals change; run `02_seed_data.sql` again to get them back.
+
 ---
 
 ## Project Structure
@@ -299,13 +318,18 @@ CorpPulse/
 │   ├── 04_analysis_queries.sql   # ad-hoc analysis behind the findings
 │   └── 05_management_analysis.sql # step-by-step analysis for the management report
 ├── docs/
+│   ├── executive-summary.md      # one page for management: problem, findings, actions
 │   ├── FRD.md                    # requirements, business rules, traceability
 │   └── process-flow.md           # order-to-cash, invoice lifecycle, request flow
+├── data/incoming/2026-12-01/     # sample ERP export for the daily load
+├── powerbi/                      # Power BI report, its data file, theme and build guide
 ├── reports/
 │   └── CorpPulse_Analysis.xlsx   # formula-driven analysis workbook for management
 ├── scripts/
+│   ├── daily_load.py             # validates and loads one day of invoices
 │   ├── generate_data.py          # synthetic data with hidden scenarios
 │   └── export_analysis_xlsx.py   # builds the Excel workbook from CorpPulseDB
+├── tests/test_daily_load.py      # tests for the daily load
 └── CorpPulseWeb/                 # ASP.NET Core MVC (.NET 8)
     ├── Controllers/DashboardController.cs
     ├── Controllers/{Invoices,Payments,Customers,Products,Excel}Controller.cs
